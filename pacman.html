@@ -173,38 +173,78 @@ function moveGhost(ghost) {
   }
 }
 
+function isAtGridCenter(val) {
+  const dist = Math.abs(val - Math.round(val));
+  return dist < 0.04;
+}
+
+function isAtIntersection(px, py) {
+  return isAtGridCenter(px) && isAtGridCenter(py);
+}
+
 function movePacman() {
   if (!gameRunning) return;
-  const cx = Math.round(pacman.x);
-  const cy = Math.round(pacman.y);
 
-  // 尝试转向
-  const nd = pacman.nextDir;
-  const ndx = ((cx + nd.x) % cols + cols) % cols;
-  const ndy = cy + nd.y;
-  if (canMove(ndx, ndy)) {
-    pacman.dir = nd;
-    pacman.x = cx;
-    pacman.y = cy;
+  const speed = 0.1;
+
+  // 第一步：在交叉口处理转向（或从静止启动）
+  const atIntersection = isAtIntersection(pacman.x, pacman.y);
+
+  if (atIntersection) {
+    // 吸附到网格中心
+    pacman.x = Math.round(pacman.x);
+    pacman.y = Math.round(pacman.y);
+    const gx = pacman.x, gy = pacman.y;
+
+    // 如果当前静止，尝试用 nextDir 启动
+    if (pacman.dir.x === 0 && pacman.dir.y === 0) {
+      const nd = pacman.nextDir;
+      if (nd.x !== 0 || nd.y !== 0) {
+        const ndx = ((gx + nd.x) % cols + cols) % cols;
+        const ndy = gy + nd.y;
+        if (canMoveSimple(ndx, ndy)) {
+          pacman.dir = nd;
+        }
+      }
+    }
+
+    // 检查缓冲的转向请求
+    const nd = pacman.nextDir;
+    if ((nd.x !== 0 || nd.y !== 0) && (nd.x !== pacman.dir.x || nd.y !== pacman.dir.y)) {
+      const ndx = ((gx + nd.x) % cols + cols) % cols;
+      const ndy = gy + nd.y;
+      if (canMoveSimple(ndx, ndy)) {
+        pacman.dir = nd;
+      }
+    }
+
+    // 如果转向后前方是墙，停止
+    const frontX = ((gx + pacman.dir.x) % cols + cols) % cols;
+    const frontY = gy + pacman.dir.y;
+    if (!canMoveSimple(frontX, frontY)) {
+      pacman.dir = { x: 0, y: 0 };
+      return;
+    }
   }
 
-  // 沿当前方向移动
-  const nx = pacman.x + pacman.dir.x * 0.1;
-  const ny = pacman.y + pacman.dir.y * 0.1;
-
+  // 如果方向还是零向量，等待输入
   if (pacman.dir.x === 0 && pacman.dir.y === 0) return;
 
+  // 第二步：沿当前方向移动
+  const nx = pacman.x + pacman.dir.x * speed;
+  const ny = pacman.y + pacman.dir.y * speed;
   const wnx = ((nx % cols) + cols) % cols;
-  if (canMove(wnx, ny)) {
+
+  if (canMoveSimple(wnx, ny)) {
     pacman.x = wnx;
     pacman.y = ny;
   }
 
   // 嘴巴动画
-  pacman.mouth += 0.15;
+  pacman.mouth += 0.18;
   if (pacman.mouth > 0.8) pacman.mouthOpen = false;
   if (pacman.mouth < 0.1) pacman.mouthOpen = true;
-  pacman.mouth += pacman.mouthOpen ? 0.02 : -0.02;
+  pacman.mouth += pacman.mouthOpen ? 0.03 : -0.03;
 
   // 吃豆子
   const px = Math.round(pacman.x);
@@ -218,9 +258,8 @@ function movePacman() {
       map[py][px] = 0;
       score += 50;
       dotsLeft--;
-      // 鬼变为害怕状态
-      scaredTimer = 200;
-      ghosts.forEach(g => g.scared = true);
+      scaredTimer = 240;
+      ghosts.forEach(g => { g.scared = true; });
     }
   }
 
@@ -237,6 +276,20 @@ function movePacman() {
   }
 
   updateUI();
+}
+
+function canMoveSimple(x, y) {
+  const cy = Math.round(y);
+  if (cy < 0 || cy >= rows) return false;
+  let cx = Math.round(x);
+  if (cx < 0) cx = cols - 1;
+  if (cx >= cols) cx = 0;
+  return map[cy][cx] !== 1;
+}
+
+// 原版 canMove 保持兼容给鬼用
+function canMove(x, y) {
+  return canMoveSimple(x, y);
 }
 
 function checkCollision() {
